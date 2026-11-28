@@ -86,6 +86,73 @@
     return page('itc-cap · ' + a.length, inner);
   }
 
+
+  /* ---------- shadow-fetch : capture de réponse SANS cap-res ---------- */
+  var SHADOW_HDR = 'x-itc-cap-shadow';
+  var SKIP_REQ_HDR = ['content-length','content-encoding','accept-encoding','transfer-encoding',
+                      'host','if-modified-since','if-none-match','range','connection','keep-alive',
+                      'proxy-connection','upgrade','te','trailer','via','x-itc-cap-shadow'];
+
+  function hasShadow(h) {
+    if (!h) return false;
+    var k;
+    for (k in h) { if (k.toLowerCase() === SHADOW_HDR && h[k]) return true; }
+    return false;
+  }
+
+  function shadowable(u) {
+    if (u.indexOf(BASE) === 0) return false;
+    var m = u.match(/^https:\/\/one\.google\.com(\/[^?#]*)?/);
+    if (!m) return false;
+    var p = (m[1] || '/').toLowerCase();
+    if (p.indexOf('batchexecute') >= 0) return false;
+    if (/\.(css|js|png|jpe?g|svg|ico|gif|webp|woff2?|ttf|eot|mp4|webm|map)$/.test(p)) return false;
+    if (p === '/' || p === '/about' || p === '/about/' || p === '/ai' || p === '/apps') return true;
+    if (p.indexOf('/about/') === 0) return true;
+    if (p.indexOf('/intl/') === 0 && p.indexOf('/about') >= 0) return true;
+    return false;
+  }
+
+  function shadowHeaders(h) {
+    var out = {}, k, lk;
+    if (h) { for (k in h) { lk = k.toLowerCase(); if (SKIP_REQ_HDR.indexOf(lk) >= 0) continue; out[k] = h[k]; } }
+    out[SHADOW_HDR] = '1';
+    return out;
+  }
+
+  /* re-tire l'URL et range la reponse sous la cle k de l'entree deja creee */
+  function shadowFetch(url, headers, k, done) {
+    try {
+      if (typeof $httpClient === 'undefined' || typeof $httpClient.get !== 'function') { done(); return; }
+      $httpClient.get(
+        { url: url, headers: shadowHeaders(headers), timeout: 10 },
+        function (error, response, data) {
+          try {
+            if (!error) {
+              var body = (data === undefined || data === null) ? '' : String(data);
+              var MAX = 2000000, cut = false;
+              if (body.length > MAX) { body = body.slice(0, MAX); cut = true; }
+              var a = readIdx(), i, e = null;
+              for (i = 0; i < a.length; i++) { if (a[i].k === k) { e = a[i]; break; } }
+              if (e) {
+                var hs = (response && response.headers) || {};
+                e.s = (response && response.status) || 0;
+                e.bl = body.length;
+                e.ct = String(hs['content-type'] || hs['Content-Type'] || '');
+                e.via = 'shadow';
+                if (body) {
+                  try { $persistentStore.write(body + (cut ? '\n...[RESPONSE BODY TRUNCATED]' : ''), 'itc.cap.b.' + k); } catch (x) {}
+                }
+                saveIdx(a);
+              }
+            }
+          } catch (x) {}
+          done();
+        }
+      );
+    } catch (x) { done(); }
+  }
+
   var url = String(($request && $request.url) || '');
 
   /* ---------- visionneuse ---------- */
@@ -124,6 +191,7 @@
   }
 
   /* ---------- capture ---------- */
+  if (hasShadow(($request && $request.headers) || {})) { $done({}); return; }
   if (!/^https:\/\/one\.google\.com\//.test(url)) { $done({}); return; }
 
   try {
@@ -147,6 +215,20 @@
     }
     saveIdx(idx);
   } catch (e) {}
+
+  /* si possible, complete l'entree avec notre propre reponse, SANS cap-res */
+  var mth = String(($request && $request.method) || 'GET').toUpperCase();
+  if (mth === 'GET' && shadowable(url)) {
+    var myKey = null;
+    try {
+      var ix = readIdx();
+      myKey = (ix.length && ix[0].k) ? ix[0].k : null;
+    } catch (e) { myKey = null; }
+    if (myKey) {
+      shadowFetch(url, ($request && $request.headers) || {}, myKey, function () { $done({}); });
+      return;
+    }
+  }
 
   $done({});
 })();

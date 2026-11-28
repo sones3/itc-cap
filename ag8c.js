@@ -11,6 +11,12 @@
   var MAX_BODY = 2000000;
   var BASE = 'https://one.google.com/__cap__';
 
+  function hasShadowReq(h) {
+    if (!h) return false; var k;
+    for (k in h) { if (k.toLowerCase() === 'x-itc-cap-shadow' && h[k]) return true; }
+    return false;
+  }
+
   /* marqueur AVANT tout filtre : si la visionneuse l'affiche, ce script tourne */
   try { $persistentStore.write(String(Date.now()), ALIVE); } catch (e) {}
 
@@ -30,6 +36,7 @@
 
   var url = String(($request && $request.url) || '');
   if (url.indexOf(BASE) === 0) { $done({}); return; }
+  if (hasShadowReq(($request && $request.headers) || {})) { $done({}); return; }
   if (!/^https:\/\/one\.google\.com\//.test(url)) { $done({}); return; }
 
   var raw = ($response && $response.body);
