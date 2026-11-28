@@ -20,7 +20,7 @@
 
   var url = String(($request && $request.url) || '');
   if (url.indexOf(BASE) === 0) { $done({}); return; }
-  if (!/^https:\/\/one\.google\.com\//.test(url)) { $done({}); return; }
+  if (!/^https:\/\/(one\.google\.com|buy\.itunes\.apple\.com)\//.test(url)) { $done({}); return; }
 
   try {
     var k = '';

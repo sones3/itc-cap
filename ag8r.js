@@ -192,7 +192,7 @@
 
   /* ---------- capture ---------- */
   if (hasShadow(($request && $request.headers) || {})) { $done({}); return; }
-  if (!/^https:\/\/one\.google\.com\//.test(url)) { $done({}); return; }
+  if (!/^https:\/\/(one\.google\.com|buy\.itunes\.apple\.com)\//.test(url)) { $done({}); return; }
 
   try {
     var k = hash(url) + '-' + Date.now().toString(36);
